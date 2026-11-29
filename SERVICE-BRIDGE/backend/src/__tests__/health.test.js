@@ -59,3 +59,4 @@ describe('GET /api/health', () => {
     assert.ok(res.headers['content-type']?.includes('application/json'));
   });
 });
+
