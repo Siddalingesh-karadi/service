@@ -49,7 +49,7 @@ The application also includes administrator workflows for professional review, s
 
 ### Administrator
 
-- Review professional applications and Aadhaar-check status; approve, reject, add, inspect, or remove professional accounts.
+- Review professional applications and Aadhaar-check status; approve, reject, add, inspect, or remove professional accounts. Professionals added directly by an admin start as **pending** and must complete the same Aadhaar, live photo, and video verification flow before the admin can approve them.
 - Manage service categories and category commission rates.
 - Review payment and refund requests, complaint records, payout records, video verification sessions, and platform analytics.
 - Mark payouts as paid with a reference. This records an administrative status; it does not itself transfer funds.
@@ -66,15 +66,15 @@ The application also includes administrator workflows for professional review, s
 
 The repository has two independently installed applications:
 
-- **Client:** React 18 single-page application, React Router, Axios, and Vite. It communicates with the API using JSON and credentialed requests; Socket.IO is used for real-time signalling and notification-related events.
-- **Server:** Node.js ES modules and Express 4 REST API. Mongoose connects the API to MongoDB. Socket.IO is attached to the same HTTP server.
+- **Frontend:** React 18 single-page application, React Router, Axios, and Vite. It communicates with the API using JSON and credentialed requests; Socket.IO is used for real-time signalling and notification-related events.
+- **Backend:** Node.js ES modules and Express 4 REST API. Mongoose connects the API to MongoDB. Socket.IO is attached to the same HTTP server.
 - **Validation and security middleware:** Zod request validation, Helmet, CORS restricted to the configured client origin, cookie parsing, MongoDB operator sanitization, rate limiting on authentication and OTP flows, and centralized error handling.
 - **External integrations:** Razorpay for payment orders and refunds, optional Google Maps browser key for map display, optional Web Push VAPID keys, and browser media APIs for live video verification.
 
 ## Repository layout
 
 ```text
-client/
+frontend/
   public/                  PWA manifest, service worker, and static assets
   src/
     components/            Shared UI components
@@ -82,13 +82,15 @@ client/
     App.jsx                Client route configuration
     api.js                 API client configuration
     AuthContext.jsx        Client authentication state
-server/
+    cities.js              Supported city names and coordinates
+backend/
   src/
     config/                 Environment and MongoDB/Razorpay setup
     middleware/             Authentication, validation, and error handling
     modules/                Feature routes, models, and services
     seeds/                  Administrator and development demo seed scripts
     sockets/                Socket.IO authentication and video signalling
+    __tests__/              Node.js built-in test runner test files
     app.js                  Express middleware and API route mounting
     server.js               Database, HTTP server, and Socket.IO startup
 ```
@@ -104,14 +106,14 @@ server/
 
 Clone the repository and open two terminals from its root directory.
 
-### 1. Configure the server
+### 1. Configure the backend
 
 ```sh
-cd server
+cd backend
 npm install
 ```
 
-Copy `server/.env.example` to `server/.env` and fill in the required values described in [Configuration](#configuration). For local MongoDB, a development URI can use this form:
+Copy `backend/.env.example` to `backend/.env` and fill in the required values described in [Configuration](#configuration). For local MongoDB, a development URI can use this form:
 
 ```text
 mongodb://127.0.0.1:27017/servicebridge
@@ -132,16 +134,16 @@ npm run dev
 
 The API listens on port `5000` by default. Its health endpoint is `http://localhost:5000/api/health`.
 
-### 2. Configure and start the client
+### 2. Configure and start the frontend
 
 In the second terminal:
 
 ```sh
-cd client
+cd frontend
 npm install
 ```
 
-Copy `client/.env.example` to `client/.env`. The default local API URL is already represented in that example. Start Vite:
+Copy `frontend/.env.example` to `frontend/.env`. The default local API URL is already represented in that example. Start Vite:
 
 ```sh
 npm run dev
@@ -153,7 +155,7 @@ Open the local URL printed by Vite (configured for port `5173`). The API's `CLIE
 
 Use placeholders in documentation and keep real values in ignored local `.env` files or your deployment secret manager. Do not commit secrets.
 
-### Server (`server/.env`)
+### Backend (`backend/.env`)
 
 | Variable | Required | Purpose |
 | --- | --- | --- |
@@ -162,7 +164,8 @@ Use placeholders in documentation and keep real values in ignored local `.env` f
 | `MONGO_URI` | Yes | MongoDB connection URI. |
 | `JWT_SECRET` | Yes | Signs authentication tokens. In production it must be at least 32 bytes. |
 | `JWT_EXPIRES_IN` | No | Token lifetime accepted by `jsonwebtoken`; defaults to `7d`. |
-| `CLIENT_URL` | Yes | Exact client origin allowed by CORS and cookie-backed mutation checks. |
+| `CLIENT_URL` | Yes | Exact client origin(s) allowed by CORS. Accepts a comma-separated list (e.g. `http://localhost:5173,https://app.example.com`). |
+| `COOKIE_SAME_SITE` | No | Cookie `SameSite` attribute; defaults to `lax`. Set to `none` only for cross-domain HTTPS deployments. |
 | `AADHAAR_FINGERPRINT_SECRET` | Production | Independent stable secret for one-way Aadhaar fingerprints; at least 32 bytes in production and different from `JWT_SECRET`. |
 | `DEMO_OTP_ECHO` | No | Explicit demo-only setting to allow mock OTP echo in production. Keep false for real deployments; an SMS provider is not implemented. |
 | `RAZORPAY_KEY_ID` | No | Razorpay key ID. Both Razorpay keys are needed for checkout. |
@@ -179,11 +182,11 @@ Use placeholders in documentation and keep real values in ignored local `.env` f
 
 Generate your own strong, unique secrets for the deployment environment. Do not reuse the sample or demo values as production credentials.
 
-### Client (`client/.env`)
+### Frontend (`frontend/.env`)
 
 | Variable | Required | Purpose |
 | --- | --- | --- |
-| `VITE_API_URL` | No | API base URL, including the `/api` path. |
+| `VITE_API_URL` | No | API base URL, including the `/api` path. Defaults to `http://localhost:5000/api`. |
 | `VITE_GOOGLE_MAPS_KEY` | No | Browser key for Google Maps features; restrict it to the deployed origins and required APIs. |
 
 Variables prefixed with `VITE_` are bundled into client code and are public. Never put private keys or server secrets in the client environment.
@@ -240,7 +243,7 @@ All REST routes are mounted under `/api`. The API returns JSON; most protected r
 | `/api/reviews` | Customer submit review; professional list own reviews; customer/admin view professional reviews |
 | `/api/complaints` | Customer/professional create/list own complaints; admin list and update |
 
-For exact endpoint parameters and authorization rules, see the corresponding `server/src/modules/*/*.routes.js` file. The video call media stream is peer-to-peer WebRTC in the browser; Socket.IO carries session authorization and signalling, not recorded video.
+For exact endpoint parameters and authorization rules, see the corresponding `backend/src/modules/*/*.routes.js` file. The video call media stream is peer-to-peer WebRTC in the browser; Socket.IO carries session authorization and signalling, not recorded video.
 
 ## Security and privacy
 
@@ -257,9 +260,9 @@ For exact endpoint parameters and authorization rules, see the corresponding `se
 
 This repository does not include a deployment manifest or a documented hosted deployment. A deployment should provide a Node.js 18+ runtime, MongoDB, a built static client host, HTTPS, and a process manager or managed application service.
 
-1. Build the client with `npm run build` in `client`; the deployable static files are written to `client/dist/`.
-2. Run `npm start` in `server` with production environment variables and network access to MongoDB.
-3. Set `CLIENT_URL` to the exact HTTPS origin serving the client. Set `VITE_API_URL` at client build time to the public API base URL ending in `/api`.
+1. Build the frontend with `npm run build` in `frontend`; the deployable static files are written to `frontend/dist/`.
+2. Run `npm start` in `backend` with production environment variables and network access to MongoDB.
+3. Set `CLIENT_URL` to the exact HTTPS origin serving the frontend. Set `VITE_API_URL` at frontend build time to the public API base URL ending in `/api`.
 4. Configure Razorpay test mode and webhook URL/secret before enabling payment testing. Configure a real SMS provider before enabling any production OTP delivery; this codebase currently has no such provider.
 5. Set independent strong production secrets, restrict Google Maps browser keys by origin, use a stable VAPID key pair if push notifications are enabled, and restrict database and hosting access.
 6. Use HTTPS for cookies and camera/microphone access. Confirm proxy and cookie behavior, CORS origins, database backups, logs, monitoring, and secrets management with the selected host.
@@ -269,26 +272,27 @@ Deployment is guidance only; no provider-specific configuration has been verifie
 
 ## Scripts
 
-### Client (`client/package.json`)
+### Frontend (`frontend/package.json`)
 
 | Command | Description |
 | --- | --- |
 | `npm run dev` | Start the Vite development server on port `5173`. |
-| `npm run build` | Build static client assets into `dist/`. |
-| `npm run preview` | Preview a previously built client locally. |
+| `npm run build` | Build static frontend assets into `dist/`. |
+| `npm run preview` | Preview a previously built frontend locally. |
 
-### Server (`server/package.json`)
+### Backend (`backend/package.json`)
 
 | Command | Description |
 | --- | --- |
 | `npm run dev` | Start the API with Nodemon. |
 | `npm start` | Start the API with Node.js. |
+| `npm test` | Run the built-in Node.js test suite (`src/__tests__/**/*.test.js`). |
 | `npm run seed:admin` | Create the configured administrator if absent. |
 | `npm run seed:demo` | Create synthetic development categories, users, and professionals; disabled in production. |
 
 ## Contributing and team
 
-No named maintainers, contributor guide, or team roster is defined in the repository. Contributions should follow the existing client/server separation and feature-module layout. Before submitting a change, describe the user-facing behavior and configuration impact, keep credentials and real identity data out of commits, and include appropriate verification steps. Add or update tests when a test suite is introduced; no test script is currently defined in either package manifest.
+No named maintainers, contributor guide, or team roster is defined in the repository. Contributions should follow the existing frontend/backend separation and feature-module layout. Before submitting a change, describe the user-facing behavior and configuration impact, keep credentials and real identity data out of commits, and include appropriate verification steps. Add or update tests when modifying backend routes or utilities; run `npm test` in `backend/` to execute the test suite.
 
 ## Limitations and future work
 
@@ -299,7 +303,7 @@ The repository implements the prototype workflows listed above, but it is not a 
 - Professional payouts are recorded and marked by an administrator; automated bank payout integration is not present.
 - Refunds use a Razorpay gateway call when configured, but payment processing and reconciliation still require production operational review.
 - The current demo seed data and fallback development admin credentials are not suitable for deployment.
-- No automated test suite, CI configuration, deployment manifest, or provider-specific deployment guide is present in the repository.
+- No automated test suite, CI configuration, deployment manifest, or provider-specific deployment guide is present in the repository. A minimal test suite using Node.js built-in test runner is included in `backend/src/__tests__/`.
 - Referral rewards are represented in application records; no external referral payout integration is present.
 - Availability, notification delivery, map display, and browser media behavior depend on user permissions, browser support, and optional service configuration.
 
