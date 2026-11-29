@@ -1,9 +1,9 @@
 node_modules/
 **/node_modules/
-client/dist/
+frontend/dist/
 **/.env
 **/.env.*
 !**/.env.example
-server/coverage/
+backend/coverage/
 *.log
 .DS_Store
